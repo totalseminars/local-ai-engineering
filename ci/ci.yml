@@ -1,0 +1,132 @@
+# .github/workflows/ci.yml  (course name: ai-tests.yml)
+#
+# Three stages, three cadences:
+#   unit-tests:   runs-on ubuntu-latest  | pytest -m unit          | every push
+#   integration:  runs-on self-hosted    | pytest -m integration   | every pull request (GPU runner)
+#   eval-suite:   runs-on self-hosted    | pytest -m eval + regression gate | nightly
+#
+# Regression gate: fails CI if pass_rate drops > 5% versus the stored baseline.
+# To use: update the model name, the self-hosted runner label, and API_KEYS.
+
+name: AI Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "0 3 * * *"       # nightly eval + regression gate (03:00 UTC)
+  workflow_dispatch:
+
+env:
+  PYTHON_VERSION: "3.11"
+  DEFAULT_MODEL: "llama3.1:8b"
+  OLLAMA_BASE_URL: "http://localhost:11434"
+
+jobs:
+  # ── Stage 1: lint + unit tests (no GPU, mocked LLM) ─────────────────────────
+  unit-tests:
+    name: Lint + unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install ruff
+
+      - name: Lint
+        run: ruff check .
+
+      - name: Unit tests (mocked LLM, every commit)
+        run: pytest -m unit -q --maxfail=5
+
+  # ── Stage 2: integration tests against a real model (GPU runner) ────────────
+  integration:
+    name: Integration tests (Ollama)
+    needs: unit-tests
+    if: github.event_name == 'pull_request'
+    runs-on: [self-hosted, gpu]          # update the runner label for your infra
+    timeout-minutes: 30
+    env:
+      AUTH_ENABLED: "true"
+      API_KEYS: "test-key-abc123"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Start the stack (API + Ollama)
+        run: docker compose -f docker/docker-compose.yml up -d
+
+      - name: Wait for Ollama and pull the test model
+        run: |
+          for i in $(seq 1 30); do
+            curl -sf http://localhost:11434/api/tags && break
+            sleep 2
+          done
+          docker compose -f docker/docker-compose.yml exec -T ollama ollama pull ${{ env.DEFAULT_MODEL }}
+          docker compose -f docker/docker-compose.yml exec -T ollama ollama pull nomic-embed-text
+
+      - name: Wait for the API
+        run: |
+          for i in $(seq 1 30); do
+            curl -sf http://localhost:8000/v1/health && break
+            sleep 2
+          done
+
+      - name: Integration tests (real model, every PR)
+        run: pytest -m integration -q
+
+      - name: Tear down
+        if: always()
+        run: docker compose -f docker/docker-compose.yml down -v
+
+  # ── Stage 3: nightly evaluation + regression gate ───────────────────────────
+  eval-suite:
+    name: Eval suite + regression gate
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: [self-hosted, gpu]
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Start Ollama
+        run: |
+          docker compose -f docker/docker-compose.yml up -d ollama
+          for i in $(seq 1 30); do
+            curl -sf http://localhost:11434/api/tags && break
+            sleep 2
+          done
+
+      - name: LLM-as-judge evaluation (nightly)
+        run: pytest -m eval -q
+
+      - name: Regression gate (fails if pass_rate drops > 5%)
+        run: python scripts/check_regression.py --suite ticket_classifier --threshold 0.05
+
+      - name: Upload baselines
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-baselines
+          path: tests/baselines/

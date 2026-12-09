@@ -1,0 +1,53 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "local-ai-engineering"
+version = "1.0.0"
+description = "Local AI Engineering course repo: client, FastAPI service, RAG, agents, prompts, fine-tuning, testing, observability"
+readme = "README.md"
+requires-python = ">=3.11"
+dynamic = ["dependencies"]
+
+[tool.setuptools.dynamic]
+dependencies = { file = ["requirements.txt"] }
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = [
+    "local_ai_client*",
+    "src*",
+    "rag*",
+    "agents*",
+    "prompts*",
+    "finetune*",
+    "observability*",
+]
+exclude = ["tests*", "docker*", "scripts*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+asyncio_mode = "auto"
+addopts = "-ra --strict-markers"
+markers = [
+    "unit: fast, mocked LLM, no GPU (every commit)",
+    "integration: needs a running Ollama + API service (every PR, GPU runner)",
+    "eval: LLM-as-judge evaluation + regression gate (nightly)",
+]
+filterwarnings = [
+    "ignore::DeprecationWarning",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+extend-exclude = ["finetune/outputs", "chroma_db", "agent_memory_db"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W"]
+ignore = ["E401", "E501", "E701", "E702", "E731", "E741"]   # course style: `import pytest, json, re`
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["F401"]        # slides list imports the abbreviated tests don't all use

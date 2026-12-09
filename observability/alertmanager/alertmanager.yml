@@ -1,0 +1,42 @@
+# observability/alertmanager/alertmanager.yml
+# Routes alerts by severity. Replace the webhook receivers with Slack,
+# PagerDuty or email once the team has agreed on thresholds.
+global:
+  resolve_timeout: 5m
+
+route:
+  receiver: default
+  group_by: [alertname, severity]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  routes:
+    - matchers:
+        - severity = critical
+      receiver: critical
+      repeat_interval: 1h
+      continue: true
+
+receivers:
+  - name: default
+    webhook_configs:
+      - url: http://ai-service:8000/alerts/webhook   # optional: log alerts into the service's JSON log stream
+        send_resolved: true
+
+  - name: critical
+    webhook_configs:
+      - url: http://ai-service:8000/alerts/webhook
+        send_resolved: true
+
+inhibit_rules:
+  # If VRAM is critical, don't also page for the warning-level VRAM alert
+  - source_matchers:
+      - alertname = GPUVRAMCritical
+    target_matchers:
+      - alertname = GPUVRAMHigh
+    equal: [gpu_index]
+  # If the service is down, latency/error alerts are noise
+  - source_matchers:
+      - alertname = ServiceDown
+    target_matchers:
+      - severity = warning

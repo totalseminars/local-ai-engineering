@@ -1,0 +1,50 @@
+# local-ai-engineering: runtime + test dependencies (Python 3.11)
+#   python -m venv .venv && source .venv/bin/activate
+#   pip install --upgrade pip && pip install -r requirements.txt
+
+# ── Ch 5: Python client ─────────────────────────────────────────────────────
+openai>=1.40
+ollama>=0.3
+httpx>=0.27
+tenacity>=8.4
+python-dotenv>=1.0
+
+# ── Ch 6: FastAPI service ───────────────────────────────────────────────────
+fastapi>=0.112
+uvicorn[standard]>=0.30
+pydantic>=2.8
+pydantic-settings>=2.4
+sse-starlette>=2.1
+langchain-openai>=0.1            # OpenAI-compat demo client (6.05)
+llama-index-llms-openai-like>=0.1
+
+# ── Ch 7: RAG ───────────────────────────────────────────────────────────────
+chromadb>=0.5
+pypdf>=4.3
+beautifulsoup4>=4.12
+tiktoken>=0.7
+# sentence-transformers>=3.0     # optional: offline embedder (SentenceTransformerEmbedder)
+
+# ── Ch 8: Agents ────────────────────────────────────────────────────────────
+duckduckgo-search>=6.2
+
+# ── Ch 9: Prompt engineering ────────────────────────────────────────────────
+jinja2>=3.1
+
+# ── Ch 10: Fine-tuning (GPU only; install separately, see finetune/) ────────
+# unsloth ; trl ; transformers ; datasets ; peft ; accelerate ; bitsandbytes ; torch ; mlflow ; matplotlib
+
+# ── Ch 11: Testing ──────────────────────────────────────────────────────────
+pytest>=8.2
+pytest-asyncio>=0.23
+ruff>=0.5
+
+# ── Ch 12: Observability ────────────────────────────────────────────────────
+pynvml>=11.5
+prometheus-client>=0.20
+prometheus-fastapi-instrumentator>=7.0
+opentelemetry-api>=1.26
+opentelemetry-sdk>=1.26
+opentelemetry-exporter-otlp-proto-grpc>=1.26
+opentelemetry-instrumentation-fastapi>=0.47b0
+opentelemetry-instrumentation-httpx>=0.47b0

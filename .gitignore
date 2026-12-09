@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.env
+.venv/
+chroma_db/
+outputs/
+mlruns/
+data/*.jsonl
+tests/baselines/*.history.jsonl
+.DS_Store

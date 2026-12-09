@@ -1,0 +1,38 @@
+# observability/prometheus/prometheus.yml
+# Scrape interval matches the GPU polling interval (15s) so GPU and HTTP
+# metrics line up in the dashboards.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    cluster: local-ai
+
+rule_files:
+  - /etc/prometheus/alert_rules.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+
+scrape_configs:
+  # The FastAPI service: HTTP metrics (instrumentator) + GPU + AI metrics on one endpoint
+  - job_name: ai-service
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["ai-service:8000"]
+        labels:
+          service: ai-service
+
+  # Standalone GPU exporter (python -m observability.gpu_metrics), if run outside the API
+  - job_name: gpu-exporter
+    static_configs:
+      - targets: ["host.docker.internal:9101"]
+
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  - job_name: node-exporter
+    static_configs:
+      - targets: ["node-exporter:9100"]

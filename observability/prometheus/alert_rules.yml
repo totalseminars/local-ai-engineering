@@ -1,0 +1,99 @@
+# observability/prometheus/alert_rules.yml
+# Each rule: name, expression, duration (prevents alert storms from brief
+# spikes), labels that route the alert. Thresholds are starting points:
+# agree on them with your team before going live. Alert fatigue is real.
+groups:
+  - name: gpu
+    rules:
+      - alert: GPUVRAMCritical
+        expr: gpu_vram_percent > 95
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "GPU {{ $labels.gpu_index }} VRAM > 95%: OOM imminent"
+          description: "{{ $labels.gpu_name }} at {{ $value | printf \"%.0f\" }}% VRAM. Requests will start failing."
+
+      - alert: GPUVRAMHigh
+        expr: gpu_vram_percent > 90
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "GPU {{ $labels.gpu_index }} VRAM > 90%"
+          description: "Sustained high VRAM on {{ $labels.gpu_name }}: consider a smaller model or quantization."
+
+      - alert: GPUTemperatureCritical
+        expr: gpu_temperature_celsius > 90
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "GPU {{ $labels.gpu_index }} temperature > 90C"
+          description: "{{ $labels.gpu_name }} at {{ $value }}C. Thermal throttling or shutdown likely."
+
+      - alert: GPUPossibleStall
+        expr: gpu_utilization_percent < 20 and ai_active_requests > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "GPU {{ $labels.gpu_index }} utilization < 20% for 5m with requests in flight"
+          description: "Possible job stall: requests are active but the GPU is idle."
+
+  - name: ai-service
+    rules:
+      - alert: HighP99Latency
+        expr: histogram_quantile(0.99, sum(rate(ai_request_duration_seconds_bucket[5m])) by (le)) > 30
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "p99 LLM request latency > 30s"
+          description: "p99 is {{ $value | printf \"%.1f\" }}s over the last 5 minutes."
+
+      - alert: HighP95Latency
+        expr: histogram_quantile(0.95, sum(rate(ai_request_duration_seconds_bucket[5m])) by (le)) > 5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "p95 LLM request latency > 5s"
+          description: "p95 is {{ $value | printf \"%.1f\" }}s over the last 5 minutes."
+
+      - alert: HighTTFT
+        expr: histogram_quantile(0.95, sum(rate(ai_time_to_first_token_seconds_bucket[5m])) by (le)) > 3
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "p95 time-to-first-token > 3s"
+          description: "Users wait more than 3s before anything appears."
+
+      - alert: HighErrorRate
+        expr: sum(rate(ai_error_total[5m])) > 0.05
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "LLM error rate > 0.05/s"
+          description: "{{ $value | printf \"%.3f\" }} errors/s over 5m. Check Ollama and the model."
+
+      - alert: HighHTTP5xxRate
+        expr: >
+          sum(rate(http_requests_total{status=~"5.."}[5m]))
+            / sum(rate(http_requests_total[5m])) > 0.10
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "More than 10% of HTTP requests return 5xx"
+
+      - alert: ServiceDown
+        expr: up{job="ai-service"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "ai-service is down"
+          description: "Prometheus cannot scrape ai-service:8000/metrics."
